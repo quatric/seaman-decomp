@@ -53,3 +53,11 @@ The DOL embeds `disc/1ST_READ.BIN` at build time and reads the other files from 
 ## Legal
 
 Seaman is © Sega / Vivarium. This repository contains no game binaries or assets; it is a research and preservation project.
+
+
+---
+
+## Contact
+
+- Email: quatricsoftware@gmail.com
+- Discord: https://discord.gg/GDsUqK498S
