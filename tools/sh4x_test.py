@@ -4,40 +4,58 @@ Every non-branch opcode that occurs in the interpreted functions (port/wii/host/
 interpreter's step() and once through its translated C, from the same random registers, FPU file (in all four SZ/PR modes) and
 memory (a 16 MB buffer holding the program image, so folded literal-pool loads read the same words), and the resulting CPU state,
 FPU state and memory are compared.  usage: sh4x_test.py <root> [rounds]"""
+
 import os, struct, subprocess, sys
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-R = sys.argv[1]; ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 else 4
+R = sys.argv[1]
+ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 else 4
 sys.argv = [sys.argv[0], R]
 import sh4_translate as X
 
-H = os.path.join(R, 'port', 'wii', 'host')
-OUT = os.path.join(R, 'port', 'wii', 'sh4x', 'test')
+H = os.path.join(R, "port", "wii", "host")
+OUT = os.path.join(R, "port", "wii", "sh4x", "test")
 os.makedirs(OUT, exist_ok=True)
 forms = {}
 for a in sorted(X.INTERP):
-    if a not in X.SIZE: continue
+    if a not in X.SIZE:
+        continue
     for pc in range(a, a + X.SIZE[a], 2):
         op = X.w16(pc)
-        if X.branch(op, pc) or op in forms: continue
+        if X.branch(op, pc) or op in forms:
+            continue
         s = X.sem(op, pc)
-        if 'bad(' in s: continue
+        if "bad(" in s:
+            continue
         forms[op] = pc
 items = sorted(forms.items())
-src = ['#define GM(T, a) (*(le<T> *)(test_mem + ((unsigned)(a) & 0xffffffu)))\n#include "../lep.h"\nextern unsigned char test_mem[];\n',
-       '#define NO_SH4X 1\n#include "wii_sh4.cpp"\n',
-       'unsigned char test_mem[0x1000010];\n'
-       'extern "C" { const char *ring[256]; unsigned rp, vr4, vr5, vr6, vr7, vin0, vin1; unsigned long vsp; unsigned long xlat_exact(unsigned long) { return 0; }\n'
-       'unsigned char sq_buf[64]; unsigned sq_line, sq_stores, sqd_mask[2], sqd_line[2], sqd_sent[2]; int sq_dirty;   /* line state stays 0: every SQ store reaches the logged sq_direct */\n'
-       'unsigned sq_log[64][3], sq_n; void sq_direct(unsigned ea, unsigned v, int size) { if (sq_n < 64) { sq_log[sq_n][0] = ea; sq_log[sq_n][1] = v; sq_log[sq_n][2] = size; } sq_n++; }\n'
-       'void sq_pref(unsigned ea) { if ((ea >> 26) != 0x38) return; if (sq_n < 64) { sq_log[sq_n][0] = ea; sq_log[sq_n][1] = 0xffffffff; sq_log[sq_n][2] = 0; } sq_n++; }\n'
-       'void host_log(const char *f, ...) { } unsigned long xlat(unsigned long a) { return a; } }\n'
-       'namespace sh4 {\n']
+src = [
+    '#define GM(T, a) (*(le<T> *)(test_mem + ((unsigned)(a) & 0xffffffu)))\n#include "../lep.h"\nextern unsigned char test_mem[];\n',
+    '#define NO_SH4X 1\n#include "wii_sh4.cpp"\n',
+    "unsigned char test_mem[0x1000010];\n"
+    'extern "C" { const char *ring[256]; unsigned rp, vr4, vr5, vr6, vr7, vin0, vin1; unsigned long vsp; unsigned long xlat_exact(unsigned long) { return 0; }\n'
+    "unsigned char sq_buf[64]; unsigned sq_line, sq_stores, sqd_mask[2], sqd_line[2], sqd_sent[2]; int sq_dirty;   /* line state stays 0: every SQ store reaches the logged sq_direct */\n"
+    "unsigned sq_log[64][3], sq_n; void sq_direct(unsigned ea, unsigned v, int size) { if (sq_n < 64) { sq_log[sq_n][0] = ea; sq_log[sq_n][1] = v; sq_log[sq_n][2] = size; } sq_n++; }\n"
+    "void sq_pref(unsigned ea) { if ((ea >> 26) != 0x38) return; if (sq_n < 64) { sq_log[sq_n][0] = ea; sq_log[sq_n][1] = 0xffffffff; sq_log[sq_n][2] = 0; } sq_n++; }\n"
+    "void host_log(const char *f, ...) { } unsigned long xlat(unsigned long a) { return a; } }\n"
+    "namespace sh4 {\n",
+]
 for i, (op, pc) in enumerate(items):
-    src.append('static void t%d(Cpu &C) { %s }\n' % (i, X.sem(op, pc)))
-    for mi in range(4): src.append('static void t%d_%d(Cpu &C) { %s }\n' % (i, mi, X.sem(op, pc, (mi >> 1, mi & 1))))   # the FPU mode known: (SZ, PR)
-src.append('}\nstruct TC { unsigned op, pc; void (*f)(sh4::Cpu &); void (*m[4])(sh4::Cpu &); };\nstatic const TC tests[] = {\n')
-src.append(''.join('{ 0x%04x, 0x%08xu, sh4::t%d, { %s } },\n' % (op, pc, i, ', '.join('sh4::t%d_%d' % (i, mi) for mi in range(4))) for i, (op, pc) in enumerate(items)))
-src.append('''};
+    src.append("static void t%d(Cpu &C) { %s }\n" % (i, X.sem(op, pc)))
+    for mi in range(4):
+        src.append(
+            "static void t%d_%d(Cpu &C) { %s }\n" % (i, mi, X.sem(op, pc, (mi >> 1, mi & 1)))
+        )  # the FPU mode known: (SZ, PR)
+src.append(
+    "}\nstruct TC { unsigned op, pc; void (*f)(sh4::Cpu &); void (*m[4])(sh4::Cpu &); };\nstatic const TC tests[] = {\n"
+)
+src.append(
+    "".join(
+        "{ 0x%04x, 0x%08xu, sh4::t%d, { %s } },\n" % (op, pc, i, ", ".join("sh4::t%d_%d" % (i, mi) for mi in range(4)))
+        for i, (op, pc) in enumerate(items)
+    )
+)
+src.append("""};
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,10 +109,29 @@ int main(int argc, char **argv)
   printf("%d opcode forms, %d rounds each: %d mismatches\\n", n, rounds, bad);
   return bad != 0;
 }
-''')
-open(os.path.join(OUT, 'sh4x_test.cpp'), 'w').write(''.join(src))
-exe = os.path.join(OUT, 'sh4x_test')
-r = subprocess.run(['clang++', '-std=gnu++17', '-O1', '-w', '-fno-exceptions', '-fno-rtti', '-ffp-contract=off', '-I', H, '-o', exe, os.path.join(OUT, 'sh4x_test.cpp')], capture_output=True, text=True)
-if r.returncode: print(r.stderr[:3000]); sys.exit(1)
-print(len(items), 'opcode forms')
-sys.exit(subprocess.run([exe, os.path.join(R, 'disc', '1ST_READ.BIN'), str(ROUNDS * 2)]).returncode)
+""")
+open(os.path.join(OUT, "sh4x_test.cpp"), "w").write("".join(src))
+exe = os.path.join(OUT, "sh4x_test")
+r = subprocess.run(
+    [
+        "clang++",
+        "-std=gnu++17",
+        "-O1",
+        "-w",
+        "-fno-exceptions",
+        "-fno-rtti",
+        "-ffp-contract=off",
+        "-I",
+        H,
+        "-o",
+        exe,
+        os.path.join(OUT, "sh4x_test.cpp"),
+    ],
+    capture_output=True,
+    text=True,
+)
+if r.returncode:
+    print(r.stderr[:3000])
+    sys.exit(1)
+print(len(items), "opcode forms")
+sys.exit(subprocess.run([exe, os.path.join(R, "disc", "1ST_READ.BIN"), str(ROUNDS * 2)]).returncode)
