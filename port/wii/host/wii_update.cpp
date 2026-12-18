@@ -15,6 +15,9 @@
 #define UPDATE_REPO "seaman-decomp"                      /* test builds can point it at another quatric repository with releases */
 #endif
 
+/* Crash reports go here, only if the user presses A after a crash */
+#define CRASH_DSN "https://3910fdabfd8f14b0e0f9b4fea649c5be@o107347.ingest.us.sentry.io/4512624652386304"
+
 extern "C" void gx_overlay(const char *const *lines, int n);
 
 static bool started, open_;
@@ -26,6 +29,7 @@ extern "C" void host_update_start(const char *argv0)
   WIIUPDATE_SetAppPath(argv0);
   WIIUPDATE_SetUpdateFiles(files);
   started = WIIUPDATE_Start("quatric", UPDATE_REPO, SEAMAN_VERSION) == 0;
+  WIIUPDATE_CrashInit("seaman-decomp", SEAMAN_VERSION, CRASH_DSN, NULL); /* the update popup asks first */
   host_log("update: checking for a release newer than %s%s\n", SEAMAN_VERSION, started ? "" : " (could not start)");
 }
 
